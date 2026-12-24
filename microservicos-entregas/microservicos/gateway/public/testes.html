@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Testes dos microserviços</title>
+  <style>
+    :root {
+      color-scheme: light;
+      font-family: system-ui, sans-serif;
+      background: #f3f5f8;
+      color: #172033;
+    }
+
+    body {
+      max-width: 900px;
+      margin: 40px auto;
+      padding: 0 20px;
+    }
+
+    main {
+      padding: 28px;
+      border: 1px solid #dce2eb;
+      border-radius: 12px;
+      background: white;
+      box-shadow: 0 8px 24px #17203312;
+    }
+
+    h1 {
+      margin-top: 0;
+    }
+
+    p {
+      line-height: 1.5;
+    }
+
+    button {
+      margin: 8px 8px 8px 0;
+      padding: 10px 16px;
+      border: 0;
+      border-radius: 6px;
+      background: #175cd3;
+      color: white;
+      font: inherit;
+      cursor: pointer;
+    }
+
+    button:disabled {
+      opacity: 0.6;
+      cursor: wait;
+    }
+
+    pre {
+      min-height: 180px;
+      overflow: auto;
+      padding: 16px;
+      border-radius: 8px;
+      background: #101828;
+      color: #e6edf7;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Testes dos microserviços</h1>
+    <p>
+      O fluxo completo grava um produto no PostgreSQL e um pedido e uma entrega
+      no MongoDB. Os registros permanecem salvos para consulta no Compass.
+    </p>
+    <button id="run-flow" type="button">Executar fluxo completo</button>
+    <button id="list-data" type="button">Listar dados</button>
+    <pre id="output" aria-live="polite">Pronto para testar.</pre>
+  </main>
+
+  <script>
+    const output = document.getElementById("output");
+    const buttons = document.querySelectorAll("button");
+
+    async function request(url, options) {
+      const response = await fetch(url, options);
+      const text = await response.text();
+      let body;
+
+      try {
+        body = text ? JSON.parse(text) : null;
+      } catch {
+        body = text;
+      }
+
+      if (!response.ok) {
+        const method = options && options.method ? options.method : "GET";
+        throw new Error(`${method} ${url} retornou ${response.status}: ${JSON.stringify(body)}`);
+      }
+
+      return body;
+    }
+
+    function showStep(label, data) {
+      output.textContent += `\n\n${label}\n${JSON.stringify(data, null, 2)}`;
+    }
+
+    async function runFlow() {
+      buttons.forEach((button) => { button.disabled = true; });
+      output.textContent = "Executando fluxo...";
+
+      try {
+        const produto = await request("/produtos", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            nome: `Produto de teste ${new Date().toISOString()}`,
+            preco: 12.5
+          })
+        });
+        showStep("1. Produto criado", produto);
+
+        const pedido = await request("/pedidos", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ produtoId: produto.id, quantidade: 2 })
+        });
+        showStep("2. Pedido criado", pedido);
+
+        const entrega = await request("/entregas", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            pedido_id: pedido._id,
+            endereco: "Rua de Teste, 123"
+          })
+        });
+        showStep("3. Entrega criada", entrega);
+
+        const pedidoConsultado = await request(`/pedidos/${encodeURIComponent(pedido._id)}`);
+        showStep("4. Pedido consultado", pedidoConsultado);
+
+        const entregaConsultada = await request(`/entregas/${encodeURIComponent(entrega._id)}`);
+        showStep("5. Entrega consultada", entregaConsultada);
+
+        const entregaAtualizada = await request(`/entregas/${encodeURIComponent(entrega._id)}/status`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ status: "EM_TRANSITO" })
+        });
+        showStep("6. Status atualizado", entregaAtualizada);
+        output.textContent += "\n\nFluxo completo aprovado.";
+      } catch (error) {
+        output.textContent += `\n\nFalha no teste: ${error.message}`;
+      } finally {
+        buttons.forEach((button) => { button.disabled = false; });
+      }
+    }
+
+    async function listData() {
+      buttons.forEach((button) => { button.disabled = true; });
+      output.textContent = "Consultando dados...";
+
+      try {
+        const [produtos, pedidos, entregas] = await Promise.all([
+          request("/produtos"),
+          request("/pedidos"),
+          request("/entregas")
+        ]);
+        output.textContent = JSON.stringify({ produtos, pedidos, entregas }, null, 2);
+      } catch (error) {
+        output.textContent = `Falha ao consultar dados: ${error.message}`;
+      } finally {
+        buttons.forEach((button) => { button.disabled = false; });
+      }
+    }
+
+    document.getElementById("run-flow").addEventListener("click", runFlow);
+    document.getElementById("list-data").addEventListener("click", listData);
+  </script>
+</body>
+</html>

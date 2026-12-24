@@ -1,0 +1,92 @@
+@baseUrl = http://localhost:3000
+
+### Criar produto
+# @name criarProduto
+POST {{baseUrl}}/produtos
+Content-Type: application/json
+
+{
+  "nome": "Produto de teste REST Client",
+  "preco": 29.90
+}
+
+### Listar produtos
+GET {{baseUrl}}/produtos
+
+### Buscar produto criado
+GET {{baseUrl}}/produtos/{{criarProduto.response.body.$.id}}
+
+### Criar pedido com o produto criado
+# @name criarPedido
+POST {{baseUrl}}/pedidos
+Content-Type: application/json
+
+{
+  "produtoId": {{criarProduto.response.body.$.id}},
+  "quantidade": 2
+}
+
+### Listar pedidos
+GET {{baseUrl}}/pedidos
+
+### Buscar pedido criado
+GET {{baseUrl}}/pedidos/{{criarPedido.response.body.$._id}}
+
+### Criar entrega para o pedido criado
+# @name criarEntrega
+POST {{baseUrl}}/entregas
+Content-Type: application/json
+
+{
+  "pedido_id": "{{criarPedido.response.body.$._id}}",
+  "endereco": "Rua de Teste REST Client, 123"
+}
+
+### Deve rejeitar entrega para pedido inexistente
+POST {{baseUrl}}/entregas
+Content-Type: application/json
+
+{
+  "pedido_id": "000000000000000000000000",
+  "endereco": "Rua de Teste REST Client, 123"
+}
+
+> {%
+client.test("Pedido inexistente retorna HTTP 400", function () {
+  client.assert(response.status === 400, "A API deveria responder HTTP 400");
+});
+%}
+
+### Listar entregas
+GET {{baseUrl}}/entregas
+
+### Buscar entrega criada
+GET {{baseUrl}}/entregas/{{criarEntrega.response.body.$._id}}
+
+### Buscar entrega pelo pedido
+GET {{baseUrl}}/entregas/pedido/{{criarPedido.response.body.$._id}}
+
+### Deve rejeitar status inválido
+PUT {{baseUrl}}/entregas/{{criarEntrega.response.body.$._id}}/status
+Content-Type: application/json
+
+{
+  "status": "STATUS_INVALIDO"
+}
+
+> {%
+client.test("Status inválido retorna HTTP 400", function () {
+  client.assert(response.status === 400, "A API deveria responder HTTP 400");
+});
+%}
+
+### Atualizar status da entrega
+PUT {{baseUrl}}/entregas/{{criarEntrega.response.body.$._id}}/status
+Content-Type: application/json
+
+{
+  "status": "EM_TRANSITO"
+}
+
+### Confirmar status atualizado
+GET {{baseUrl}}/entregas/{{criarEntrega.response.body.$._id}}
